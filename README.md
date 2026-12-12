@@ -1,12 +1,12 @@
 # Tree Ring Memory for Agent Zero
 
-Plugin `3.4.2` targets the Tree Ring `0.15` activation and automatic-capture
-protocol and requires Tree Ring `0.15.12` or a newer `0.15.x` patch. Core
-`0.15.12` recognizes this plugin's activation capability and retains the atomic
+Plugin `3.4.3` targets the Tree Ring `0.15` activation and automatic-capture
+protocol and requires Tree Ring `0.15.14` or a newer `0.15.x` patch. Core
+`0.15.14` recognizes this plugin's activation capability and retains the atomic
 DOX source-collision guards introduced in `0.15.11`. It also retains strict
 automatic capture and the existing receipt-backed lifecycle hooks.
 
-The checked-in Linux executables are verified `0.15.12` artifacts built from the
+The checked-in Linux executables are verified `0.15.14` artifacts built from the
 immutable core release on native x86-64 and ARM64 GitHub runners. Their matching
 checksums and provenance are part of the plugin release surface.
 
@@ -17,18 +17,18 @@ The Rust CLI owns validation, sensitivity classification, SQLite/FTS storage, re
 
 ## Release and update boundary
 
-- Plugin `3.4.2` supports `tree-ring` `0.15.12` through `0.15.x` and fails closed
+- Plugin `3.4.3` supports `tree-ring` `0.15.14` through `0.15.x` and fails closed
   on older or different-minor executables.
-- The activation capability also declares `0.15.12` as its minimum, so a core
+- The activation capability also declares `0.15.14` as its minimum, so a core
   without this plugin's activation contract cannot validate it as active. Saved
   settings cannot lower the runtime minimum.
 - The current `bin/` executables, provenance, and checksums are pinned to
-  immutable core tag `v0.15.12`, commit
-  `e9433e281c9743988a194f5af36a8258f2b9cc68`.
-- The manual **Prepare Tree Ring 0.15.12 bundled binaries** workflow and
-  [`scripts/stage-v01512-bundled-binaries.sh`](scripts/stage-v01512-bundled-binaries.sh)
-  fail closed on non-0.15.12 or mismatched artifacts. The checked-in pair came
-  from successful native workflow run `35026514548`.
+  immutable core tag `v0.15.14`, commit
+  `e1811b4093456e8db09df31e78390e8189046d44`.
+- The manual **Prepare Tree Ring 0.15.14 bundled binaries** workflow and
+  [`scripts/stage-v01514-bundled-binaries.sh`](scripts/stage-v01514-bundled-binaries.sh)
+  fail closed on non-0.15.14 or mismatched artifacts. The checked-in pair came
+  from successful native workflow run `48944346617`.
 
 ## Install and update
 
@@ -56,7 +56,7 @@ project's `.tree-ring` store.
 
 - Agent Zero with this directory mounted at `/a0/usr/plugins/tree_ring_memory/`.
 - An executable `tree-ring` `0.15.x` binary. The plugin requires at least
-  `0.15.12` and fails closed on older patches or other minor versions. A release
+  `0.15.14` and fails closed on older patches or other minor versions. A release
   build bundles compatible Linux binaries for Agent Zero's `x86_64` and
   `aarch64` Docker runtimes.
 - Python 3.12+ in the Agent Zero framework runtime.
@@ -69,9 +69,10 @@ Binary discovery order is:
 4. `<memory-root>/bin/tree-ring`.
 5. `tree-ring` on the framework runtime `PATH`.
 
-The install hook selects only the executable already packaged for the running
-Docker architecture; it does not download or build executable code. Any
-replacement binary remains an explicit operator action.
+The install hook verifies the bundled executable for the current Linux
+architecture against the packaged SHA-256 checksum. If ZIP extraction removed
+execute permission, the hook restores it for the file owner. Other architectures
+and operator-supplied binaries are left untouched. Installation works offline.
 
 ## Project activation protocol
 
@@ -175,7 +176,7 @@ The `0.15` bridge never auto-opens an existing unversioned v0.12 or versioned
 schema-v1/v2 store. The dashboard and settings report `upgrade_required` while
 normal store operations remain blocked. The `pre-v0.13` wording in backup
 filenames and markers is historical schema provenance, not a claim that a
-v0.13 runtime is supported by plugin `3.4.2`.
+v0.13 runtime is supported by plugin `3.4.3`.
 
 Treat the upgrade as an offline, one-way operation:
 
@@ -305,7 +306,7 @@ pair instead of weakening the contract or substituting an older descriptor.
 Rerun the bridge's real-CLI tests against each finished bundle before publication.
 
 Upstream certification uses the exact released CLI in a real Agent Zero package
-layout. Package tests verify both checked-in `0.15.12` binaries, their immutable
+layout. Package tests verify both checked-in `0.15.14` binaries, their immutable
 source provenance and checksums, activation envelopes, lifecycle capture, and
 the source-only bridge contract. CI also runs the bridge against the bundled
 x86-64 executable, including repeated DOX sync and atomic source-collision
@@ -326,15 +327,14 @@ needed. Re-run project activation if status reports an older managed adapter.
 
 ### Task recall with CLI 0.15.14
 
-With the updated helper and a compatible 0.15.14 or later 0.15.x runtime,
-nonempty task queries with a complete current identity use `recall --for-session`.
+Both bundled executables support cross-session recall. Nonempty task queries
+with a complete current identity use `recall --for-session`.
 This keeps project decisions and the same agent's earlier lessons visible
 while confining workflow and session notes to their owners. Explicit identity,
 scope, sensitive or coordinator searches retain exact filtering. Empty queries
-retain the list path. The bundled 0.15.12 executables still use the previous
-search path until a verified bundle update.
+retain the list path.
 
-## Guarded DOX sync in 3.4.2
+## Guarded DOX sync
 
 DOX sync still uses the public Rust CLI and the existing preview/apply tools.
 Repeated sync of the same source updates its stable IDs. A collision with another

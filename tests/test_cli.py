@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -17,7 +18,7 @@ from usr.plugins.tree_ring_memory.helpers.context import InvocationContext
 
 def config(root: Path, binary: Path | str) -> dict:
     return {
-        "cli": {"binary": str(binary), "required_version": "0.15.12", "timeout_seconds": 10},
+        "cli": {"binary": str(binary), "required_version": "0.15.14", "timeout_seconds": 10},
         "storage": {"root": str(root)},
         "scope": {"allowed_project_root": str(root.parent)},
     }
@@ -33,6 +34,35 @@ def executable(tmp_path: Path) -> Path:
 
 def completed(command: list[str], stdout: str, returncode: int = 0, stderr: str = ""):
     return subprocess.CompletedProcess(command, returncode, stdout, stderr)
+
+
+def test_zip_install_restores_only_the_verified_native_binary(tmp_path, monkeypatch):
+    from usr.plugins.tree_ring_memory import hooks
+
+    monkeypatch.setattr(cli_module.paths, "PLUGIN_DIR", tmp_path)
+    monkeypatch.setattr(cli_module, "_bundled_platform_target", lambda: "linux-aarch64")
+    monkeypatch.setattr(hooks, "_ensure_auto_bootstrap", lambda _: None)
+    native = executable(tmp_path / "bin/linux-aarch64")
+    other = executable(tmp_path / "bin/linux-x86_64")
+    for binary in (native, other):
+        binary.chmod(0o644)
+    digest = hashlib.sha256(native.read_bytes()).hexdigest()
+    (tmp_path / "bin/SHA256SUMS").write_text(f"{digest}  bin/linux-aarch64/tree-ring\n")
+
+    assert hooks.install()
+    assert native.stat().st_mode & 0o777 == 0o744
+    assert other.stat().st_mode & 0o777 == 0o644
+
+    native.chmod(0o644)
+    native.write_bytes(b"damaged")
+    with pytest.raises(TreeRingCliError, match="checksum"):
+        hooks.install()
+    assert not os.access(native, os.X_OK)
+    native.unlink()
+    native.symlink_to(other)
+    with pytest.raises(TreeRingCliError, match="symbolic"):
+        hooks.install()
+    assert not os.access(other, os.X_OK)
 
 
 def activation_binding(tmp_path: Path) -> ActivationBinding:
@@ -53,7 +83,7 @@ def recording_runner(calls: list[tuple[list[str], dict[str, object]]]):
     def runner(command, **kwargs):
         calls.append((command, kwargs))
         if "--version" in command:
-            return completed(command, "tree-ring 0.15.12\\n")
+            return completed(command, "tree-ring 0.15.14\\n")
         if "status" in command:
             return completed(command, json.dumps({"state": "configured-awaiting-proof"}))
         return completed(command, json.dumps({"state": "active"}))
@@ -214,7 +244,7 @@ def test_capture_surfaces_core_normal_sensitivity_rejection(tmp_path):
         del kwargs
         calls.append(command)
         if "--version" in command:
-            return completed(command, "tree-ring 0.15.12\n")
+            return completed(command, "tree-ring 0.15.14\n")
         return completed(
             command,
             "",
@@ -285,7 +315,7 @@ def test_resolves_bundled_binary_for_linux_architecture(tmp_path, monkeypatch, m
     "installed_version",
     [
         "0.11.0", "0.15.1", "0.15.2", "0.15.4", "0.15.7",
-        "0.15.8", "0.15.9", "0.15.10", "0.15.11", "0.16.0",
+        "0.15.8", "0.15.9", "0.15.10", "0.15.11", "0.15.12", "0.15.13", "0.16.0",
     ],
 )
 def test_rejects_incompatible_cli_minor_version(tmp_path, installed_version):
@@ -297,11 +327,11 @@ def test_rejects_incompatible_cli_minor_version(tmp_path, installed_version):
 
     bridge = TreeRingCli(config(tmp_path / "memory", binary), runner=runner)
 
-    with pytest.raises(TreeRingCliError, match="requires 0.15.12 through 0.15.x"):
+    with pytest.raises(TreeRingCliError, match="requires 0.15.14 through 0.15.x"):
         _ = bridge.version
 
 
-@pytest.mark.parametrize("installed_version", ["0.15.12", "0.15.13"])
+@pytest.mark.parametrize("installed_version", ["0.15.14", "0.15.15"])
 def test_accepts_supported_cli_patch_version(tmp_path, installed_version):
     binary = executable(tmp_path)
 
@@ -314,7 +344,7 @@ def test_accepts_supported_cli_patch_version(tmp_path, installed_version):
     assert bridge.version == installed_version
 
 
-@pytest.mark.parametrize("installed_version", ["0.15.7", "0.15.8", "0.15.9", "0.15.10", "0.15.11"])
+@pytest.mark.parametrize("installed_version", ["0.15.7", "0.15.8", "0.15.9", "0.15.10", "0.15.11", "0.15.12", "0.15.13"])
 @pytest.mark.parametrize("dry_run", [False, True])
 def test_dox_sync_rejects_older_runtime_even_with_stale_saved_minimum(
     tmp_path, installed_version, dry_run
@@ -332,10 +362,10 @@ def test_dox_sync_rejects_older_runtime_even_with_stale_saved_minimum(
         return completed(command, f"tree-ring {installed_version}\n")
 
     bridge = TreeRingCli(configured, runner=runner)
-    with pytest.raises(TreeRingCliError, match="requires 0.15.12 through 0.15.x"):
+    with pytest.raises(TreeRingCliError, match="requires 0.15.14 through 0.15.x"):
         bridge.sync_dox(dry_run=dry_run)
 
-    assert bridge.required_version == "0.15.12"
+    assert bridge.required_version == "0.15.14"
     assert len(calls) == 1
     assert not (root / "memory.sqlite").exists()
 
@@ -350,7 +380,7 @@ def test_recall_preserves_rust_ranking_before_host_filters(tmp_path):
     def runner(command, **kwargs):
         del kwargs
         if "--version" in command:
-            return completed(command, "tree-ring 0.15.12\n")
+            return completed(command, "tree-ring 0.15.14\n")
         assert "recall" in command
         payload = [
             {"memory": first, "score": 0.91, "ranking": {}},
@@ -388,7 +418,7 @@ def test_include_all_agents_suppresses_context_defaults_but_keeps_explicit_filte
     def runner(command, **kwargs):
         del kwargs
         if "--version" in command:
-            return completed(command, "tree-ring 0.15.12\n")
+            return completed(command, "tree-ring 0.15.14\n")
         calls.append(command)
         return completed(
             command,
@@ -448,7 +478,7 @@ def test_identity_is_explicit_and_ambient_identity_is_removed(tmp_path, monkeypa
     def runner(command, **kwargs):
         calls.append((command, kwargs["env"]))
         if "--version" in command:
-            return completed(command, "tree-ring 0.15.12\n")
+            return completed(command, "tree-ring 0.15.14\n")
         return completed(command, json.dumps({"id": "mem_context"}))
 
     bridge = TreeRingCli(
@@ -511,7 +541,7 @@ def test_capability_is_reinserted_only_for_authorized_protected_mutation(
     def runner(command, **kwargs):
         calls.append((command, kwargs["env"]))
         if "--version" in command:
-            return completed(command, "tree-ring 0.15.12\n")
+            return completed(command, "tree-ring 0.15.14\n")
         return completed(command, json.dumps({"id": "mem_protected"}))
 
     unprivileged = TreeRingCli(
@@ -554,7 +584,7 @@ def test_cli_error_never_renders_coordinator_capability(tmp_path, monkeypatch):
     def runner(command, **kwargs):
         del kwargs
         if "--version" in command:
-            return completed(command, "tree-ring 0.15.12\n")
+            return completed(command, "tree-ring 0.15.14\n")
         return completed(command, "", returncode=2, stderr=f"denied {token}")
 
     bridge = TreeRingCli(
@@ -589,7 +619,7 @@ def test_capability_in_write_field_is_rejected_before_any_subprocess(
     def runner(command, **kwargs):
         del kwargs
         calls.append(command)
-        return completed(command, "tree-ring 0.15.12\n")
+        return completed(command, "tree-ring 0.15.14\n")
 
     bridge = TreeRingCli(config(root, binary), runner=runner)
 
@@ -619,7 +649,7 @@ def test_capability_is_redacted_recursively_from_successful_json_output(
     def runner(command, **kwargs):
         del kwargs
         if "--version" in command:
-            return completed(command, "tree-ring 0.15.12\n")
+            return completed(command, "tree-ring 0.15.14\n")
         return completed(
             command,
             json.dumps(
@@ -654,7 +684,7 @@ def test_read_only_audit_wrappers_do_not_create_missing_store(
     def runner(command, **kwargs):
         del kwargs
         calls.append(command)
-        return completed(command, "tree-ring 0.15.12\n")
+        return completed(command, "tree-ring 0.15.14\n")
 
     bridge = TreeRingCli(config(root, binary), runner=runner)
 
@@ -687,7 +717,7 @@ def test_read_only_audit_wrappers_do_not_mutate_schema_v2_store(
     def runner(command, **kwargs):
         del kwargs
         calls.append(command)
-        return completed(command, "tree-ring 0.15.12\n")
+        return completed(command, "tree-ring 0.15.14\n")
 
     bridge = TreeRingCli(config(root, binary), runner=runner)
 
@@ -714,7 +744,7 @@ def test_policy_audit_rejects_out_of_range_limit_before_dispatch(
         del kwargs
         calls.append(command)
         if "--version" in command:
-            return completed(command, "tree-ring 0.15.12\n")
+            return completed(command, "tree-ring 0.15.14\n")
         return completed(command, "[]")
 
     bridge = TreeRingCli(config(root, binary), runner=runner)
@@ -735,7 +765,7 @@ def test_write_project_cannot_escape_active_agent_zero_project(tmp_path):
             agent_profile="worker", project="active-project"
         ),
         runner=lambda command, **kwargs: completed(
-            command, "tree-ring 0.15.12\n"
+            command, "tree-ring 0.15.14\n"
         ),
     )
 
@@ -747,7 +777,7 @@ def test_write_project_cannot_escape_active_agent_zero_project(tmp_path):
         )
 
 
-def test_real_v01512_cli_round_trip_when_available(tmp_path):
+def test_real_v01514_cli_round_trip_when_available(tmp_path):
     binary = os.environ.get("TREE_RING_MEMORY_CLI") or shutil.which("tree-ring")
     if not binary:
         pytest.skip("tree-ring CLI is not available in this runtime")
@@ -802,8 +832,6 @@ def test_real_task_search_distinguishes_origin_from_visibility(tmp_path):
         )
 
     writer = agent("coder", "first")
-    if cli_module._version_tuple(writer.version) < (0, 15, 14):
-        pytest.skip("session search requires 0.15.14")
     writer.init()
     saved = writer.remember("Use the staged importer for region changes.", event_type="decision")
     writer.remember("Use the staged importer for region changes in this session only.",
@@ -815,7 +843,7 @@ def test_real_task_search_distinguishes_origin_from_visibility(tmp_path):
     assert agent("reviewer", "next").recall("staged importer")["count"] == 0
 
 
-def test_real_v01512_strict_capture_round_trip_when_available(tmp_path):
+def test_real_v01514_strict_capture_round_trip_when_available(tmp_path):
     binary = os.environ.get("TREE_RING_MEMORY_CLI") or shutil.which("tree-ring")
     if not binary:
         pytest.skip("tree-ring CLI is not available in this runtime")
@@ -856,7 +884,7 @@ def test_real_v01512_strict_capture_round_trip_when_available(tmp_path):
     assert "automatic-capture" in captured["tags"]
 
 
-def test_real_v01512_coordinated_bridge_flow_when_available(
+def test_real_v01514_coordinated_bridge_flow_when_available(
     tmp_path, monkeypatch
 ):
     binary = os.environ.get("TREE_RING_MEMORY_CLI") or shutil.which("tree-ring")
@@ -898,7 +926,7 @@ def test_real_v01512_coordinated_bridge_flow_when_available(
     def blocked_runner(command, **kwargs):
         del kwargs
         blocked_calls.append(command)
-        return completed(command, "tree-ring 0.15.12\n")
+        return completed(command, "tree-ring 0.15.14\n")
 
     blocked = TreeRingCli(
         configured,

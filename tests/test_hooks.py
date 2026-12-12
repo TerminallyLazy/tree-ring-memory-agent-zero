@@ -200,8 +200,11 @@ def test_auto_bootstrap_retries_when_project_binding_becomes_available(
         def activation_status(self, binding):
             calls.append(f"activation_status:{binding.store_id}")
             return {
-                "state": "active",
-                "next_step": "Continue with the current project task.",
+                "integrations": [
+                    {"id": "codex", "state": "needs-user-review"},
+                    {"id": "agent-zero", "state": "active", "receipt_age_seconds": 9,
+                     "last_recall_result_count": 2, "managed_paths": ["private"]},
+                ],
             }
 
     hooks._BOOTSTRAPPED_ROOTS.clear()
@@ -229,6 +232,8 @@ def test_auto_bootstrap_retries_when_project_binding_becomes_available(
     assert available is not None
     assert available["ready"] is True
     assert available["activation"]["state"] == "active"
+    assert available["activation"]["last_recall_result_count"] == 2
+    assert "managed_paths" not in available["activation"]
     assert calls == [
         "status",
         "directories",

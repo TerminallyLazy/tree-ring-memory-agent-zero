@@ -4,6 +4,7 @@ import asyncio
 from types import SimpleNamespace
 
 from usr.plugins.tree_ring_memory.api import memory_api
+from usr.plugins.tree_ring_memory.runtime import lifecycle
 
 
 class FakeBridge:
@@ -117,7 +118,7 @@ def test_status_does_not_claim_active_after_observed_injection_failure(monkeypat
         ),
     )
     monkeypatch.setattr(
-        memory_api,
+        lifecycle,
         "latest_lifecycle_result",
         lambda store_id: SimpleNamespace(
             state="configured-awaiting-proof", injected=False
@@ -157,12 +158,12 @@ def test_status_preserves_non_injection_activation_states(monkeypatch):
         error=None,
     )
     monkeypatch.setattr(
-        memory_api,
+        lifecycle,
         "latest_lifecycle_result",
         lambda store_id: SimpleNamespace(state="active-isolated", injected=False),
     )
 
-    result = memory_api._redacted_activation_payload(
+    result = lifecycle.redacted_activation_payload(
         status, {"state": "active-isolated"}
     )
 

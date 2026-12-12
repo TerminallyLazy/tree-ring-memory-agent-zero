@@ -320,6 +320,16 @@ The native prompt extension continues to inject receipt-backed context and the
 monologue-end extension clears per-turn state. No additional pre-tool hook is
 needed. Re-run project activation if status reports an older managed adapter.
 
+### Task recall with CLI 0.15.14
+
+With the updated helper and a compatible 0.15.14 or later 0.15.x runtime,
+nonempty task queries with a complete current identity use `recall --for-session`.
+This keeps project decisions and the same agent's earlier lessons visible
+while confining workflow and session notes to their owners. Explicit identity,
+scope, sensitive or coordinator searches retain exact filtering. Empty queries
+retain the list path. The bundled 0.15.12 executables still use the previous
+search path until a verified bundle update.
+
 ## Guarded DOX sync in 3.4.2
 
 DOX sync still uses the public Rust CLI and the existing preview/apply tools.

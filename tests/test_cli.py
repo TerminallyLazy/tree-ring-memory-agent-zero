@@ -788,6 +788,32 @@ def test_real_v01512_cli_round_trip_when_available(tmp_path):
     assert bridge.status()["version"].startswith("0.15.")
 
 
+def test_real_task_search_distinguishes_origin_from_visibility(tmp_path):
+    binary = os.environ.get("TREE_RING_MEMORY_CLI") or shutil.which("tree-ring")
+    if not binary:
+        pytest.skip("tree-ring unavailable")
+    root = tmp_path / "atlas" / ".tree-ring"
+
+    def agent(name, session):
+        return TreeRingCli(
+            config(root, binary),
+            context=InvocationContext(name, "atlas", session, session),
+        )
+
+    writer = agent("coder", "first")
+    if cli_module._version_tuple(writer.version) < (0, 15, 14):
+        pytest.skip("session search requires 0.15.14")
+    writer.init()
+    saved = writer.remember("Use the staged importer for region changes.", event_type="decision")
+    writer.remember("Use the staged importer for region changes in this session only.",
+                    event_type="decision", scope="session")
+    reader = agent("coder", "next")
+    hits = reader.recall("How to change regions?")["results"]
+    assert [hit["id"] for hit in hits] == [saved["id"]]
+    assert reader.recall("staged importer", session_id="next")["count"] == 0
+    assert agent("reviewer", "next").recall("staged importer")["count"] == 0
+
+
 def test_real_v01512_strict_capture_round_trip_when_available(tmp_path):
     binary = os.environ.get("TREE_RING_MEMORY_CLI") or shutil.which("tree-ring")
     if not binary:

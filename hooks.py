@@ -10,7 +10,7 @@ from usr.plugins.tree_ring_memory.helpers.activation import (
     ActivationBindingStatus,
     load_activation_binding,
 )
-from usr.plugins.tree_ring_memory.helpers.cli import TreeRingCli, TreeRingCliError
+from usr.plugins.tree_ring_memory.helpers.cli import TreeRingCli, TreeRingCliError, prepare_bundled_runtime
 from usr.plugins.tree_ring_memory.helpers.config import DEFAULT_CONFIG, load_config
 from usr.plugins.tree_ring_memory.helpers.legacy import LegacyMigrator
 from usr.plugins.tree_ring_memory.runtime.lifecycle import redacted_activation_payload
@@ -221,6 +221,7 @@ def install(**kwargs: Any) -> bool:
     """
 
     del kwargs
+    prepare_bundled_runtime()
     _ensure_auto_bootstrap(load_config())
     return True
 

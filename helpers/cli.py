@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import platform
 import re
 import shutil
+import stat
 import subprocess
 from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
@@ -12,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from usr.plugins.tree_ring_memory.helpers import paths, upgrade
-from usr.plugins.tree_ring_memory.helpers.config import load_config
+from usr.plugins.tree_ring_memory.helpers.config import SUPPORTED_TREE_RING_VERSION, load_config
 from usr.plugins.tree_ring_memory.helpers.context import (
     InvocationContext,
     coordinator_profiles,
@@ -61,7 +63,7 @@ class TreeRingCli:
 
     @property
     def required_version(self) -> str:
-        return str((self.config.get("cli") or {}).get("required_version") or "0.15.12")
+        return str((self.config.get("cli") or {}).get("required_version") or SUPPORTED_TREE_RING_VERSION)
 
     @property
     def binary(self) -> Path:
@@ -430,7 +432,6 @@ class TreeRingCli:
                      include_sensitive, scope))
             and bool(self.context.project and effective_project == self.context.project)
             and all((effective_agent, effective_workflow, effective_session))
-            and _version_tuple(self.version) >= (0, 15, 14)
         )
         if task_search:
             args.append("--for-session")
@@ -1040,6 +1041,33 @@ def _version_tuple(value: str) -> tuple[int, int, int]:
     if not match:
         raise TreeRingCliError(f"Invalid configured tree-ring version: {value}")
     return tuple(int(part) for part in match.groups())  # type: ignore[return-value]
+
+
+def prepare_bundled_runtime() -> None:
+    """Restore execute permission lost during Agent Zero ZIP extraction."""
+    target = _bundled_platform_target()
+    if not target:
+        return
+    relative = f"bin/{target}/tree-ring"
+    binary = paths.plugin_path(relative)
+    checksums = paths.plugin_path("bin", "SHA256SUMS")
+    if binary.resolve() != binary or checksums.resolve() != checksums:
+        raise TreeRingCliError("Bundled Tree Ring files must not be symbolic links.")
+    if not binary.exists():
+        return  # An operator may supply an external CLI in a source installation.
+    if not binary.is_file() or not checksums.is_file():
+        raise TreeRingCliError("Missing or invalid Tree Ring release files.")
+    with binary.open("rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise TreeRingCliError("Expected a regular Tree Ring executable with a single link.")
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        lines = checksums.read_text(encoding="ascii").splitlines()
+        matches = [line for line in lines if line.endswith(f"  {relative}")]
+        if matches != [f"{digest}  {relative}"]:
+            raise TreeRingCliError("Bundled Tree Ring checksum mismatch.")
+        if not info.st_mode & stat.S_IXUSR:
+            os.fchmod(stream.fileno(), (info.st_mode & 0o666) | stat.S_IXUSR)
 
 
 def _bundled_platform_target() -> str | None:

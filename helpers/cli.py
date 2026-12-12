@@ -422,6 +422,18 @@ class TreeRingCli:
             int((self.config.get("recall") or {}).get("bridge_scan_limit", 100)),
         )
         args = ["recall", query, "--limit", str(min(1000, scan_limit))]
+        # Ordinary task searches should see exactly the durable and shared
+        # records available to startup. Explicit correlation and coordinator
+        # queries keep their narrower, conjunctive semantics.
+        task_search = (
+            not any((agent_profile, workflow_id, session_id, include_all_agents,
+                     include_sensitive, scope))
+            and bool(self.context.project and effective_project == self.context.project)
+            and all((effective_agent, effective_workflow, effective_session))
+            and _version_tuple(self.version) >= (0, 15, 14)
+        )
+        if task_search:
+            args.append("--for-session")
         if effective_project:
             args.extend(["--project", effective_project])
         if effective_agent:
@@ -448,10 +460,12 @@ class TreeRingCli:
             flattened.append(memory)
         filtered = self._filter_memories(
             flattened,
-            project=effective_project,
-            agent_profile=effective_agent,
-            workflow_id=effective_workflow,
-            session_id=effective_session,
+            # The core has already applied project aliases and per-scope
+            # visibility. Reapplying exact origin filters loses durable facts.
+            project=None if task_search else effective_project,
+            agent_profile=None if task_search else effective_agent,
+            workflow_id=None if task_search else effective_workflow,
+            session_id=None if task_search else effective_session,
             scope=scope,
             rings=rings,
             event_types=event_types,
@@ -687,7 +701,7 @@ class TreeRingCli:
     def activation_status(self, binding: ActivationBinding) -> dict[str, Any]:
         return _require_dict(
             self._run_json(
-                ["integrations", "status", "--source-root", str(binding.project_root)],
+                ["integrations", "status", "--source-root", str(binding.project_root), "--verbose"],
                 activation_descriptor=True,
             ),
             "activation status",

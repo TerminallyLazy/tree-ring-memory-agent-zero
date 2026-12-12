@@ -8,6 +8,7 @@ from typing import Any
 
 from usr.plugins.tree_ring_memory.helpers.activation import (
     ActivationBinding,
+    ActivationBindingStatus,
     load_activation_binding,
 )
 from usr.plugins.tree_ring_memory.helpers.cli import TreeRingCli
@@ -171,6 +172,63 @@ def latest_lifecycle_result(store_id: str | None) -> LifecycleResult | None:
         return None
     with _STATE_LOCK:
         return _LATEST_BY_STORE.get(store_id)
+
+
+def redacted_activation_payload(
+    status: ActivationBindingStatus, cli_status: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    state = status.state
+    next_step = status.next_step
+    receipt_age_seconds = None
+    recalled = None
+    if isinstance(cli_status, dict):
+        activation = _agent_zero_activation_status(cli_status)
+        if isinstance(activation.get("state"), str) and activation["state"].strip():
+            state = activation["state"].strip()
+        if isinstance(activation.get("next_step"), str) and activation["next_step"].strip():
+            next_step = activation["next_step"].strip()
+        age = activation.get("receipt_age_seconds")
+        if isinstance(age, (int, float)) and not isinstance(age, bool) and age >= 0:
+            receipt_age_seconds = age
+            count = activation.get("last_recall_result_count")
+            if type(count) is int and count >= 0:
+                recalled = count
+
+    lifecycle = latest_lifecycle_result(status.store_id)
+    if (
+        lifecycle is not None
+        and not lifecycle.injected
+        and lifecycle.state == "configured-awaiting-proof"
+    ):
+        # A core receipt alone must not claim that Agent Zero actually accepted
+        # the returned prompt context. Keep the public state awaiting proof when
+        # this process observed an injection failure.
+        state = "configured-awaiting-proof"
+        receipt_age_seconds = None
+        next_step = (
+            "Tree Ring context injection did not complete; start a new Agent Zero "
+            "turn after repairing activation."
+        )
+
+    data: dict[str, Any] = {
+        "state": state,
+        "receipt_age_seconds": receipt_age_seconds,
+        "next_step": next_step,
+    }
+    if state == "active" and recalled is not None:
+        data["last_recall_result_count"] = recalled
+    if status.store_id:
+        data["store_id"] = status.store_id
+    return data
+
+
+def _agent_zero_activation_status(cli_status: dict[str, Any]) -> dict[str, Any]:
+    integrations = cli_status.get("integrations")
+    if isinstance(integrations, list):
+        for integration in integrations:
+            if isinstance(integration, dict) and integration.get("id") == "agent-zero":
+                return integration
+    return cli_status
 
 
 def _load_scoped_config(agent: Any) -> dict[str, Any]:

@@ -155,6 +155,9 @@ export const store = createStore("treeRingMemory", {
     policy: { mode: "unknown", coordinator_label: null },
     policyAudit: [],
     searchBusy: false,
+    searchRequest: 0,
+    panelRequest: 0,
+    searchError: "",
     maintenanceBusy: false,
     activationBusy: false,
     exportPath: "",
@@ -387,7 +390,7 @@ export const store = createStore("treeRingMemory", {
     ringArcStyle(ring) {
         const usage = this.ringUsagePercent(ring);
         const opacity = usage ? Math.min(1, 0.5 + usage / 180) : 0;
-        return `stroke-dasharray: ${usage} ${100 - usage}; opacity: ${opacity}; filter: drop-shadow(0 0 ${usage ? 4 : 0}px currentColor);`;
+        return `stroke-dasharray: ${usage} ${100 - usage}; opacity: ${opacity};`;
     },
 
     ringMeterStyle(ring) {
@@ -399,7 +402,7 @@ export const store = createStore("treeRingMemory", {
             (best, ring) => this.ringCount(ring) > this.ringCount(best) ? ring : best,
             this.rings[0],
         );
-        return this.totalCount() ? `${this.ringLabel(dominant)} carries the canopy` : "Awaiting the first memory";
+        return this.totalCount() ? `${this.ringLabel(dominant)} has the most memories` : "Awaiting the first memory";
     },
 
     selectRing(ring) {
@@ -453,16 +456,32 @@ export const store = createStore("treeRingMemory", {
 
     async onOpen() {
         this.syncWriterContext();
+        const panel = ++this.panelRequest;
+        // Drop the previous panel's data immediately, even when status fails.
+        ++this.searchRequest;
+        this.includeSensitive = false;
+        this.query = this.ring = this.eventType = this.searchError = "";
+        this.searchBusy = false;
+        this.results = [];
+        this.selected = null;
+        this.stats = { counts: {} };
+        this.policy = { mode: "unknown", coordinator_label: null };
+        this.policyAudit = [];
+        this.exportPath = "";
+        this.status = { ok: false, loading: true };
         await this.refreshStatus();
-        if (!this.status.ok) return;
-        await Promise.all([this.refreshStats(), this.refreshPolicy()]);
-        if (!this.results.length) {
-            await this.search();
-        }
+        if (panel !== this.panelRequest || !this.status.ok) return;
+        await Promise.all([this.refreshStats(), this.refreshPolicy(), this.search()]);
     },
 
     async search() {
+        const request = ++this.searchRequest;
+        const context = currentContextId();
+        const current = () => request === this.searchRequest && context === currentContextId();
         this.searchBusy = true;
+        this.searchError = "";
+        this.results = [];
+        this.selected = null;
         try {
             const rings = this.ring ? [this.ring] : undefined;
             const eventTypes = this.eventType ? [this.eventType] : undefined;
@@ -473,12 +492,13 @@ export const store = createStore("treeRingMemory", {
                 include_sensitive: this.includeSensitive,
                 limit: 8,
             });
+            if (!current()) return;
             this.results = response.data.results || [];
             this.selected = this.results[0] || null;
         } catch (error) {
-            notify(error.message, "error");
+            if (current()) this.searchError = error.message || "Search failed. Try again.";
         } finally {
-            this.searchBusy = false;
+            if (request === this.searchRequest) this.searchBusy = false;
         }
     },
 
@@ -487,22 +507,28 @@ export const store = createStore("treeRingMemory", {
     },
 
     async refreshStats() {
+        const panel = this.panelRequest;
         try {
             const response = await post("rings");
+            if (panel !== this.panelRequest) return;
             this.stats = response.data || { counts: {} };
         } catch (error) {
+            if (panel !== this.panelRequest) return;
             notify(error.message, "error");
         }
     },
 
     async refreshStatus() {
+        const panel = this.panelRequest;
         try {
             const response = await callJsonApi(apiPath, {
                 action: "status",
                 context_id: currentContextId(),
             });
+            if (panel !== this.panelRequest) return;
             this.status = response.data || { ok: false, error: response.error || "Tree Ring CLI unavailable" };
         } catch (error) {
+            if (panel !== this.panelRequest) return;
             this.status = { ok: false, error: error.message };
         }
     },
@@ -527,10 +553,13 @@ export const store = createStore("treeRingMemory", {
     },
 
     async refreshPolicy() {
+        const panel = this.panelRequest;
         try {
             const response = await post("policy_status");
+            if (panel !== this.panelRequest) return;
             this.policy = response.data || { mode: "unknown", coordinator_label: null };
         } catch (error) {
+            if (panel !== this.panelRequest) return;
             this.policy = { mode: "unavailable", coordinator_label: null };
             notify(error.message, "error");
         }
@@ -540,6 +569,14 @@ export const store = createStore("treeRingMemory", {
         const mode = String(this.policy?.mode || "unknown");
         const coordinator = this.policy?.coordinator_label;
         return coordinator ? `${mode} · ${coordinator}` : mode;
+    },
+
+    recallLabel() {
+        const activation = this.status?.activation;
+        const count = activation?.last_recall_result_count;
+        if (activation?.state !== "active" || !Number.isInteger(count)) return "";
+        if (count === 0) return "Last recall returned no memories.";
+        return "Last recall returned " + count + (count === 1 ? " memory." : " memories.");
     },
 
     activationLabel() {
@@ -586,6 +623,10 @@ export const store = createStore("treeRingMemory", {
 
     async forgetSelected(mode = "redact") {
         if (!this.selected) return;
+        const question = mode === "delete"
+            ? "Permanently delete the selected memory?"
+            : "Remove the contents of the selected memory and keep its redaction record?";
+        if (!window.confirm(question)) return;
         try {
             await post("forget", { memory_id: this.selected.id, mode, reason: `User requested ${mode} from Tree Ring Memory UI` });
             notify(`Memory ${mode} complete.`, "success");

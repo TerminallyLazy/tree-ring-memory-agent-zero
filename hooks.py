@@ -13,6 +13,7 @@ from usr.plugins.tree_ring_memory.helpers.activation import (
 from usr.plugins.tree_ring_memory.helpers.cli import TreeRingCli, TreeRingCliError
 from usr.plugins.tree_ring_memory.helpers.config import DEFAULT_CONFIG, load_config
 from usr.plugins.tree_ring_memory.helpers.legacy import LegacyMigrator
+from usr.plugins.tree_ring_memory.runtime.lifecycle import redacted_activation_payload
 
 
 _BOOTSTRAP_LOCK = Lock()
@@ -187,26 +188,7 @@ def _activation_payload(
         except (TreeRingCliError, OSError, ValueError):
             core_status = None
 
-    state = status.state
-    next_step = status.next_step
-    receipt_age_seconds = None
-    if isinstance(core_status, dict):
-        if isinstance(core_status.get("state"), str) and core_status["state"].strip():
-            state = core_status["state"].strip()
-        if isinstance(core_status.get("next_step"), str) and core_status["next_step"].strip():
-            next_step = core_status["next_step"].strip()
-        age = core_status.get("receipt_age_seconds")
-        if isinstance(age, (int, float)) and not isinstance(age, bool) and age >= 0:
-            receipt_age_seconds = age
-
-    payload: dict[str, Any] = {
-        "state": state,
-        "receipt_age_seconds": receipt_age_seconds,
-        "next_step": next_step,
-    }
-    if status.store_id:
-        payload["store_id"] = status.store_id
-    return payload
+    return redacted_activation_payload(status, core_status)
 
 
 def _ensure_auto_bootstrap(config: dict[str, Any]) -> dict[str, Any] | None:

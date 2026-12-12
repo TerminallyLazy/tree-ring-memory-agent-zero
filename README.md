@@ -247,11 +247,15 @@ The panel provides runtime/schema readiness, one-action project activation,
 write-policy status, search, ring/event filters, memory detail, ring-derived
 copies, delete/redact, consolidation, safe DOX/Revolve previews, memory and
 policy audit, and canonical JSONL export. Its concentric Tree Ring visual
-illuminates each ring relative to the busiest ring, while the adjacent ledger
-shows exact record counts and share of the store; selecting a ring filters the
-live results. A visible writer-context selector attributes protected actions to
-an existing Agent Zero chat or task without weakening the server-side identity
-gate. The settings view owns the explicit two-step schema upgrade, the
+compares each ring with the busiest ring. Select a ring to filter results.
+The panel identifies the writer project and uses an existing chat or task
+for protected actions. The server validates that identity. When a verified
+active receipt includes a result count, the panel reports it even for an
+empty recall. A count cannot establish whether the model used a memory.
+
+Reopening the panel clears old results and resets sensitive visibility.
+Only the latest search can update the selection. Delete and redact require
+confirmation. The settings view owns the explicit two-step schema upgrade, the
 non-secret coordinator-profile allowlist, the selected-project configuration,
 and compatibility hydration for partial configuration saved by older releases.
 
@@ -319,6 +323,16 @@ to their matching identities. Keywordless startup loads a bounded ranked brief.
 The native prompt extension continues to inject receipt-backed context and the
 monologue-end extension clears per-turn state. No additional pre-tool hook is
 needed. Re-run project activation if status reports an older managed adapter.
+
+### Task recall with CLI 0.15.14
+
+With the updated helper and a compatible 0.15.14 or later 0.15.x runtime,
+nonempty task queries with a complete current identity use `recall --for-session`.
+This keeps project decisions and the same agent's earlier lessons visible
+while confining workflow and session notes to their owners. Explicit identity,
+scope, sensitive or coordinator searches retain exact filtering. Empty queries
+retain the list path. The bundled 0.15.12 executables still use the previous
+search path until a verified bundle update.
 
 ## Guarded DOX sync in 3.4.2
 

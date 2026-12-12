@@ -4,6 +4,7 @@ import asyncio
 from types import SimpleNamespace
 
 from usr.plugins.tree_ring_memory.api import memory_api
+from usr.plugins.tree_ring_memory.runtime import lifecycle
 
 
 class FakeBridge:
@@ -83,6 +84,7 @@ def test_status_adds_only_redacted_server_activation_fields(monkeypatch):
                 "id": "agent-zero",
                 "state": "active",
                 "receipt_age_seconds": 7,
+                "last_recall_result_count": 0,
                 "next_step": "Continue with the current project task.",
                 "receipt": {"recalled_summaries": ["must stay server-side"]},
                 "coordinator_capability": "must-not-leak",
@@ -96,6 +98,7 @@ def test_status_adds_only_redacted_server_activation_fields(monkeypatch):
         "state": "active",
         "store_id": "store-fixture",
         "receipt_age_seconds": 7,
+        "last_recall_result_count": 0,
         "next_step": "Continue with the current project task.",
     }
 
@@ -115,7 +118,7 @@ def test_status_does_not_claim_active_after_observed_injection_failure(monkeypat
         ),
     )
     monkeypatch.setattr(
-        memory_api,
+        lifecycle,
         "latest_lifecycle_result",
         lambda store_id: SimpleNamespace(
             state="configured-awaiting-proof", injected=False
@@ -127,6 +130,7 @@ def test_status_does_not_claim_active_after_observed_injection_failure(monkeypat
                 "id": "agent-zero",
                 "state": "active",
                 "receipt_age_seconds": 3,
+                "last_recall_result_count": 4,
                 "next_step": "Continue.",
             }
         ]
@@ -154,12 +158,12 @@ def test_status_preserves_non_injection_activation_states(monkeypatch):
         error=None,
     )
     monkeypatch.setattr(
-        memory_api,
+        lifecycle,
         "latest_lifecycle_result",
         lambda store_id: SimpleNamespace(state="active-isolated", injected=False),
     )
 
-    result = memory_api._redacted_activation_payload(
+    result = lifecycle.redacted_activation_payload(
         status, {"state": "active-isolated"}
     )
 

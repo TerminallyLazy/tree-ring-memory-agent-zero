@@ -247,11 +247,15 @@ The panel provides runtime/schema readiness, one-action project activation,
 write-policy status, search, ring/event filters, memory detail, ring-derived
 copies, delete/redact, consolidation, safe DOX/Revolve previews, memory and
 policy audit, and canonical JSONL export. Its concentric Tree Ring visual
-illuminates each ring relative to the busiest ring, while the adjacent ledger
-shows exact record counts and share of the store; selecting a ring filters the
-live results. A visible writer-context selector attributes protected actions to
-an existing Agent Zero chat or task without weakening the server-side identity
-gate. The settings view owns the explicit two-step schema upgrade, the
+compares each ring with the busiest ring. Select a ring to filter results.
+The panel identifies the writer project and uses an existing chat or task
+for protected actions. The server validates that identity. When a verified
+active receipt includes a result count, the panel reports it even for an
+empty recall. A count cannot establish whether the model used a memory.
+
+Reopening the panel clears old results and resets sensitive visibility.
+Only the latest search can update the selection. Delete and redact require
+confirmation. The settings view owns the explicit two-step schema upgrade, the
 non-secret coordinator-profile allowlist, the selected-project configuration,
 and compatibility hydration for partial configuration saved by older releases.
 

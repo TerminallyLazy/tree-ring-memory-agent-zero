@@ -701,7 +701,7 @@ class TreeRingCli:
     def activation_status(self, binding: ActivationBinding) -> dict[str, Any]:
         return _require_dict(
             self._run_json(
-                ["integrations", "status", "--source-root", str(binding.project_root)],
+                ["integrations", "status", "--source-root", str(binding.project_root), "--verbose"],
                 activation_descriptor=True,
             ),
             "activation status",

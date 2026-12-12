@@ -83,6 +83,7 @@ def test_status_adds_only_redacted_server_activation_fields(monkeypatch):
                 "id": "agent-zero",
                 "state": "active",
                 "receipt_age_seconds": 7,
+                "last_recall_result_count": 0,
                 "next_step": "Continue with the current project task.",
                 "receipt": {"recalled_summaries": ["must stay server-side"]},
                 "coordinator_capability": "must-not-leak",
@@ -96,6 +97,7 @@ def test_status_adds_only_redacted_server_activation_fields(monkeypatch):
         "state": "active",
         "store_id": "store-fixture",
         "receipt_age_seconds": 7,
+        "last_recall_result_count": 0,
         "next_step": "Continue with the current project task.",
     }
 
@@ -127,6 +129,7 @@ def test_status_does_not_claim_active_after_observed_injection_failure(monkeypat
                 "id": "agent-zero",
                 "state": "active",
                 "receipt_age_seconds": 3,
+                "last_recall_result_count": 4,
                 "next_step": "Continue.",
             }
         ]

@@ -14,7 +14,7 @@
                     <div class="trm-title-block">
                         <div class="section-title">Tree Ring Memory</div>
                         <div class="section-description">
-                            Agent Zero bridge to the Rust-native Tree Ring Memory CLI.
+                            Search saved decisions, review sources and manage project memory.
                         </div>
                     </div>
                     <div class="trm-panel-stat">
@@ -23,13 +23,15 @@
                     </div>
                 </header>
 
-                <section class="trm-runtime-notice" :class="{ 'is-ready': $store.treeRingMemory.status.ok }">
+                <div x-show="$store.treeRingMemory.status.loading" role="status">Checking project memory…</div>
+                <section x-show="!$store.treeRingMemory.status.loading" class="trm-runtime-notice" :class="{ 'is-ready': $store.treeRingMemory.status.ok }">
                     <span class="material-symbols-outlined" x-text="$store.treeRingMemory.status.ok ? 'verified' : 'warning'"></span>
                     <div>
                         <strong x-text="$store.treeRingMemory.status.ok ? `tree-ring ${$store.treeRingMemory.status.version}` : ($store.treeRingMemory.status.upgrade_required ? 'Offline schema upgrade required' : 'Tree Ring CLI unavailable')"></strong>
-                        <span x-text="$store.treeRingMemory.status.ok ? ($store.treeRingMemory.status.legacy_migration_pending ? 'Legacy Python memory is preserved and awaits explicit migration.' : `Rust-owned schema v${$store.treeRingMemory.status.schema_version} storage is ready.`) : ($store.treeRingMemory.status.error || 'Configure a compatible Tree Ring 0.15.12 or newer 0.15.x binary in plugin settings.')"></span>
-                        <span x-show="$store.treeRingMemory.status.ok" x-text="`Write policy: ${$store.treeRingMemory.policyLabel()}. This is not a read ACL.`"></span>
+                        <span x-text="$store.treeRingMemory.status.ok ? ($store.treeRingMemory.status.legacy_migration_pending ? 'Legacy Python memory is preserved and awaits explicit migration.' : `Schema v${$store.treeRingMemory.status.schema_version} storage is ready.`) : ($store.treeRingMemory.status.error || 'Configure a compatible Tree Ring 0.15.12 or newer 0.15.x binary in plugin settings.')"></span>
+                        <span x-show="$store.treeRingMemory.status.ok" x-text="`Write policy is ${$store.treeRingMemory.policyLabel()}. Read access is separate.`"></span>
                         <span x-text="$store.treeRingMemory.activationLabel()"></span>
+                        <span x-show="$store.treeRingMemory.recallLabel()" x-text="$store.treeRingMemory.recallLabel()"></span>
                         <span x-show="$store.treeRingMemory.status.activation?.next_step" x-text="$store.treeRingMemory.status.activation ? $store.treeRingMemory.status.activation.next_step : ''"></span>
                     </div>
                 </section>
@@ -61,15 +63,10 @@
                                 <circle class="trm-usage-arc" data-ring="scar" cx="130" cy="130" r="40" pathLength="100" :style="$store.treeRingMemory.ringArcStyle('scar')"></circle>
                                 <circle class="trm-usage-arc" data-ring="seed" cx="130" cy="130" r="23" pathLength="100" :style="$store.treeRingMemory.ringArcStyle('seed')"></circle>
                             </svg>
-                            <div class="trm-ring-core">
-                                <strong x-text="$store.treeRingMemory.totalCount()"></strong>
-                                <span>memories</span>
-                            </div>
                         </div>
                         <div class="trm-ring-visual-copy">
-                            <span class="trm-eyebrow">Living memory profile</span>
                             <strong x-text="$store.treeRingMemory.dominantRingLabel()"></strong>
-                            <span>Each illuminated arc is normalized to the busiest ring. The ledger shows its exact share of the store.</span>
+                            <span>Arcs compare counts with the largest ring. Select a ring to filter results.</span>
                         </div>
                     </div>
 
@@ -107,7 +104,8 @@
                             type="text"
                             x-model="$store.treeRingMemory.query"
                             @keydown.enter="$store.treeRingMemory.search()"
-                            placeholder="Recall a decision, warning, preference, or experiment..."
+                            aria-label="Search project memory"
+                            placeholder="Search saved memories"
                             autocomplete="off"
                         />
                         <button type="button" class="trm-primary-action" @click="$store.treeRingMemory.search()" :disabled="$store.treeRingMemory.searchBusy">
@@ -157,11 +155,12 @@
                         <div class="trm-pane-header">
                             <div>
                                 <div class="trm-pane-title">Results</div>
-                                <div class="trm-pane-subtitle" x-text="$store.treeRingMemory.searchBusy ? 'Searching memory rings...' : `${$store.treeRingMemory.results.length} shown`"></div>
+                                <div class="trm-pane-subtitle" role="status" x-text="$store.treeRingMemory.searchBusy ? 'Searching memory rings...' : `${$store.treeRingMemory.results.length} shown`"></div>
                             </div>
                         </div>
 
-                        <template x-if="!$store.treeRingMemory.searchBusy && !$store.treeRingMemory.results.length">
+                        <div class="trm-empty-state" role="alert" x-show="$store.treeRingMemory.searchError" x-text="$store.treeRingMemory.searchError"></div>
+                        <template x-if="$store.treeRingMemory.status.ok && !$store.treeRingMemory.searchBusy && !$store.treeRingMemory.searchError && !$store.treeRingMemory.results.length">
                             <div class="trm-empty-state">
                                 <span class="material-symbols-outlined">forest</span>
                                 <strong>No matching memory yet</strong>
@@ -234,15 +233,15 @@
                                 <div class="trm-action-group">
                                     <button type="button" class="trm-quiet-action" @click="$store.treeRingMemory.mark('heartwood')" :disabled="!$store.treeRingMemory.hasWriterContext()">
                                         <span class="material-symbols-outlined">verified</span>
-                                        <span>Heartwood</span>
+                                        <span>Copy to heartwood</span>
                                     </button>
                                     <button type="button" class="trm-quiet-action" @click="$store.treeRingMemory.mark('scar')" :disabled="!$store.treeRingMemory.hasWriterContext()">
                                         <span class="material-symbols-outlined">report</span>
-                                        <span>Scar</span>
+                                        <span>Copy to scars</span>
                                     </button>
                                     <button type="button" class="trm-quiet-action" @click="$store.treeRingMemory.mark('seed')" :disabled="!$store.treeRingMemory.hasWriterContext()">
                                         <span class="material-symbols-outlined">psychiatry</span>
-                                        <span>Seed</span>
+                                        <span>Copy to seeds</span>
                                     </button>
                                 </div>
 
@@ -253,11 +252,11 @@
                                     </button>
                                     <button type="button" class="trm-danger-action" @click="$store.treeRingMemory.forgetSelected('delete')" :disabled="!$store.treeRingMemory.hasWriterContext()">
                                         <span class="material-symbols-outlined">delete</span>
-                                        <span>Forget</span>
+                                        <span>Delete</span>
                                     </button>
                                     <button type="button" class="trm-quiet-action" @click="$store.treeRingMemory.exportStore()">
                                         <span class="material-symbols-outlined">download</span>
-                                        <span>Export Store</span>
+                                        <span>Export store</span>
                                     </button>
                                 </div>
                             </div>
@@ -302,6 +301,17 @@
             flex-direction: column;
             gap: 14px;
             min-width: 0;
+        }
+
+        .tree-ring-memory-panel :is(button, select):focus-visible,
+        .trm-search-row:focus-within,
+        .trm-switch:has(input:focus-visible) {
+            outline: 2px solid var(--color-highlight);
+            outline-offset: 3px;
+        }
+
+        .trm-panel-stat-value, .trm-ring-count, .trm-ring-share {
+            font-variant-numeric: tabular-nums;
         }
 
         .trm-panel-header {
@@ -433,7 +443,7 @@
         .trm-detail-id,
         .trm-export-path {
             color: var(--color-text-muted);
-            font-size: 0.75rem;
+            font-size: 0.8125rem;
         }
 
         .trm-search-band,
@@ -485,11 +495,21 @@
             outline: none;
         }
 
+        .trm-search-row input::placeholder {
+            color: var(--color-text-muted);
+            opacity: 1;
+        }
+
         .trm-filter-row {
             flex-wrap: wrap;
         }
 
         .trm-filter-row select {
+            color: var(--color-text);
+            background: var(--trm-raised);
+            border: 1px solid var(--color-border);
+            border-radius: 6px;
+            padding: 0 8px;
             width: auto;
             min-width: 160px;
             height: 34px;
@@ -509,7 +529,7 @@
             border-radius: 7px;
             cursor: pointer;
             font-family: var(--font-family-main);
-            font-size: 0.78rem;
+            font-size: 0.8125rem;
             font-weight: 600;
             white-space: nowrap;
             transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, opacity 120ms ease;
@@ -517,8 +537,8 @@
 
         .trm-primary-action {
             border-color: color-mix(in srgb, var(--color-highlight) 72%, var(--color-border));
-            background: var(--color-highlight);
-            color: #fff;
+            background: color-mix(in srgb, var(--color-highlight) 18%, var(--trm-surface));
+            color: var(--color-text);
         }
 
         .trm-primary-action.is-compact {
@@ -563,7 +583,7 @@
             gap: 7px;
             min-height: 34px;
             color: var(--color-text-muted);
-            font-size: 0.78rem;
+            font-size: 0.8125rem;
             cursor: pointer;
         }
 
@@ -632,21 +652,6 @@
             aspect-ratio: 1;
             margin: auto;
             border-radius: 50%;
-            background:
-                repeating-radial-gradient(circle, transparent 0 10px, color-mix(in srgb, var(--trm-ring-heartwood) 8%, transparent) 10px 11px),
-                radial-gradient(circle, color-mix(in srgb, var(--trm-ring-heartwood) 12%, var(--color-background)) 0 22%, var(--color-background) 68%);
-            box-shadow:
-                inset 0 0 34px color-mix(in srgb, var(--trm-ring-heartwood) 12%, transparent),
-                0 12px 34px color-mix(in srgb, #000 22%, transparent);
-        }
-
-        .trm-ring-map::after {
-            content: "";
-            position: absolute;
-            inset: 9%;
-            border: 1px solid color-mix(in srgb, var(--color-border) 54%, transparent);
-            border-radius: 50%;
-            pointer-events: none;
         }
 
         .trm-ring-map svg {
@@ -704,46 +709,11 @@
             stroke: var(--trm-ring-seed);
         }
 
-        .trm-ring-core {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            display: flex;
-            align-items: center;
-            flex-direction: column;
-            transform: translate(-50%, -50%);
-            pointer-events: none;
-        }
-
-        .trm-ring-core strong {
-            color: var(--color-text);
-            font-size: clamp(1.25rem, 3vw, 1.85rem);
-            font-weight: 760;
-            line-height: 1;
-            text-shadow: 0 0 18px color-mix(in srgb, var(--trm-ring-heartwood) 40%, transparent);
-        }
-
-        .trm-ring-core span {
-            margin-top: 4px;
-            color: var(--color-text-muted);
-            font-size: 0.6rem;
-            letter-spacing: 0.12em;
-            text-transform: uppercase;
-        }
-
         .trm-ring-visual-copy {
             display: flex;
             flex-direction: column;
             gap: 7px;
             min-width: 0;
-        }
-
-        .trm-eyebrow {
-            color: var(--trm-ring-cambium);
-            font-size: 0.66rem;
-            font-weight: 700;
-            letter-spacing: 0.11em;
-            text-transform: uppercase;
         }
 
         .trm-ring-visual-copy strong {
@@ -754,7 +724,7 @@
 
         .trm-ring-visual-copy > span:last-child {
             color: var(--color-text-muted);
-            font-size: 0.72rem;
+            font-size: 0.875rem;
             line-height: 1.45;
         }
 
@@ -786,7 +756,8 @@
         .trm-ring-tile.is-active {
             border-color: var(--color-highlight);
             background: color-mix(in srgb, var(--color-highlight) 10%, var(--color-background));
-            box-shadow: inset 3px 0 0 var(--color-highlight);
+            outline: 1px solid var(--color-highlight);
+            outline-offset: -2px;
         }
 
         .trm-ring-tile:hover {
@@ -810,14 +781,13 @@
             height: 8px;
             border-radius: 50%;
             background: var(--trm-ring-outer);
-            box-shadow: 0 0 10px currentColor;
             flex: 0 0 auto;
         }
 
         .trm-ring-name {
             overflow: hidden;
             color: var(--color-text-muted);
-            font-size: 0.74rem;
+            font-size: 0.8125rem;
             text-overflow: ellipsis;
             white-space: nowrap;
         }
@@ -872,7 +842,7 @@
 
         .trm-ring-share {
             color: var(--color-text-muted);
-            font-size: 0.68rem;
+            font-size: 0.8125rem;
         }
 
         .trm-ring-meter {
@@ -968,14 +938,14 @@
             align-items: center;
             gap: 6px;
             color: var(--color-text-muted);
-            font-size: 0.72rem;
+            font-size: 0.8125rem;
             font-weight: 600;
             text-transform: uppercase;
         }
 
         .trm-result-score {
             color: var(--color-text-muted);
-            font-size: 0.72rem;
+            font-size: 0.8125rem;
         }
 
         .trm-result-summary {
@@ -1052,7 +1022,7 @@
         .trm-evidence-grid dt {
             margin-bottom: 3px;
             color: var(--color-text-muted);
-            font-size: 0.68rem;
+            font-size: 0.8125rem;
             text-transform: uppercase;
         }
 
@@ -1060,14 +1030,14 @@
             overflow: hidden;
             margin: 0;
             color: var(--color-text);
-            font-size: 0.78rem;
+            font-size: 0.8125rem;
             text-overflow: ellipsis;
             white-space: nowrap;
         }
 
         .trm-tags {
             color: var(--color-text-muted);
-            font-size: 0.76rem;
+            font-size: 0.8125rem;
         }
 
         .trm-tags .material-symbols-outlined {
@@ -1124,7 +1094,7 @@
         .trm-maintenance-actions .trm-primary-action {
             min-height: 30px;
             padding: 0 10px;
-            font-size: 0.74rem;
+            font-size: 0.8125rem;
         }
 
         .is-spinning {
@@ -1146,13 +1116,18 @@
                 grid-template-columns: auto minmax(0, 1fr);
             }
 
-            .trm-writer-context select {
+            .trm-writer-context .trm-context-project {
                 grid-column: 1 / -1;
             }
 
             .trm-panel-stat {
                 grid-column: 1 / -1;
-                align-items: flex-start;
+                flex-direction: row;
+                align-items: baseline;
+                gap: 6px;
+                padding: 0;
+                border: 0;
+                background: transparent;
             }
 
             .trm-ring-observatory {
@@ -1165,6 +1140,10 @@
 
             .trm-workspace {
                 grid-template-columns: 1fr;
+            }
+
+            .trm-workspace, .trm-results-pane, .trm-detail-pane {
+                min-height: 0;
             }
 
             .trm-maintenance-bar {
@@ -1194,14 +1173,31 @@
                 width: 100%;
             }
 
-            .trm-ring-visual,
-            .trm-ring-ledger,
+            .trm-action-group button, .trm-danger-row button, .trm-maintenance-actions button {
+                flex: 1 1 115px;
+                width: auto;
+                min-height: 40px;
+            }
+
+            .trm-ring-visual {
+                grid-template-columns: minmax(82px, 34%) 1fr;
+            }
+
             .trm-evidence-grid {
                 grid-template-columns: 1fr;
             }
+        }
 
-            .trm-ring-map {
-                width: min(78vw, 230px);
+        @media (max-width: 380px) {
+            .trm-ring-ledger {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .tree-ring-memory-panel * {
+                transition: none;
+                animation: none;
             }
         }
     </style>

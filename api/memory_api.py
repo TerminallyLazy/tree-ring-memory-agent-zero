@@ -409,6 +409,7 @@ def _redacted_activation_payload(
     state = status.state
     next_step = status.next_step
     receipt_age_seconds = None
+    recalled = None
     if isinstance(cli_status, dict):
         activation = _agent_zero_activation_status(cli_status)
         if isinstance(activation.get("state"), str) and activation["state"].strip():
@@ -418,6 +419,9 @@ def _redacted_activation_payload(
         age = activation.get("receipt_age_seconds")
         if isinstance(age, (int, float)) and not isinstance(age, bool) and age >= 0:
             receipt_age_seconds = age
+            count = activation.get("last_recall_result_count")
+            if type(count) is int and count >= 0:
+                recalled = count
 
     lifecycle = latest_lifecycle_result(status.store_id)
     if (
@@ -440,6 +444,8 @@ def _redacted_activation_payload(
         "receipt_age_seconds": receipt_age_seconds,
         "next_step": next_step,
     }
+    if state == "active" and recalled is not None:
+        data["last_recall_result_count"] = recalled
     if status.store_id:
         data["store_id"] = status.store_id
     return data

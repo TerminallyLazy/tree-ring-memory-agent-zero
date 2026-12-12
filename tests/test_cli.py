@@ -78,6 +78,7 @@ def test_activation_status_delegates_to_project_without_creating_a_store(tmp_pat
         "status",
         "--source-root",
         str(binding.project_root),
+        "--verbose",
     ]
     assert not (binding.memory_root / "memory.sqlite").exists()
 
